@@ -85,12 +85,11 @@ html.dark #results button:hover { background: #2c3a55; }
       <label>余白 <input type="number" id="margin" min="0" max="300" value="48"></label></div>
     <div class="row"><label>配色 <select id="theme"><option value="dark" selected>ダーク</option><option value="light">ライト</option><option value="auto">自動（端末に合わせる）</option></select></label></div>
     <div class="row"><label>背景 <input type="color" id="bg" value="#000000"></label><label>文字色 <input type="color" id="fg" value="#ffffff"></label></div>
-    <div class="row"><label>玉の色 <input type="color" id="orbFill" value="#3566cc"></label>
+    <div class="row"><label>玉の色 <input type="color" id="orbFill" value="#000000"></label>
       <label>玉の中の文字色 <input type="color" id="orbColor" value="#ffffff"></label></div>
   </fieldset>
   <fieldset><legend>玉モード</legend>
     <div class="row"><label><input type="checkbox" id="orbAll" checked> 全行を隠して、玉のところだけ見せる</label></div>
-    <div class="row"><label><input type="checkbox" id="keepRead" checked> 玉が通った文字を残す</label></div>
     <div class="row"><label><input type="checkbox" id="pastel" checked> 1 文ごとに 5 色のパステル</label><label><input type="checkbox" id="dot" checked> 中心に点を出す</label></div>
     <div class="row"><label>進み方 <select id="order"><option value="sentence">右から左・文単位で逆</option><option value="normal">右から左・普通に上から下</option></select></label></div>
     <div class="row"><label>最初に隠す側 <select id="hideSide"><option value="left">左半分を隠す</option><option value="right" selected>右半分を隠す</option></select></label>
@@ -284,7 +283,7 @@ html.dark #results button:hover { background: #2c3a55; }
   const DEFAULTS = {
     width: 1280, height: 720, fontSize: 32, lineHeight: 1.6, margin: 48,
     font: "serif", bg: "#ffffff", fg: "#111111", tcy: true, keepTitle: true,
-    orbAll: true, keepRead: true, pastel: true, dot: true, order: "sentence", hideSide: "right",
+    orbAll: true, pastel: true, dot: true, order: "sentence", hideSide: "right",
     speed: 190, orbScale: 1.7, pause: 100, turnPause: 800, fps: 30, ratio: 50,
     orbFill: "#0000ff", orbAlpha: 80, orbColor: "#ff5000", maskColor: "#202020",
   };
@@ -413,35 +412,6 @@ html.dark #results button:hover { background: #2c3a55; }
     return null;
   }
 
-  // 玉が通った半分を残す範囲。時間だけで決めるので、最初からやり直せばまた隠れる。
-  function revealed(page, passes, t, cfg) {
-    const out = [];
-    if (!cfg.keepRead) return out;
-    const bands = page.bands || (page.bands = bandsOf(page, cfg)), frac = cfg.ratio / 100;
-    for (const p of passes) {
-      if (t <= p.t0) break;
-      const done = t >= p.t0 + p.dur, orb = done ? null : orbAt([p], t);
-      for (const s of p.show) {
-        const c = page.cols[s.c], seg = (s.c === p.a ? p.sa : p.sb);
-        let top = c.top, bottom = c.bottom;
-        if (seg) {
-          const mid = (seg.top + seg.bottom) / 2;
-          const band = bands[s.c].find((b) => b.top <= mid && mid <= b.bottom);
-          top = band ? band.top : seg.top; bottom = band ? band.bottom : seg.bottom;
-        }
-        if (orb) {
-          if (p.dir < 0) top = Math.max(top, orb.y);
-          else bottom = Math.min(bottom, orb.y);
-        }
-        if (bottom <= top) continue;
-        const { leftEnd, rightStart } = splits(c, frac);
-        out.push({ left: s.side === "left" ? c.left : rightStart, right: s.side === "left" ? leftEnd : c.right, top, bottom });
-      }
-    }
-    return out;
-  }
-  const pageDone = (passes, t) => passes.length > 0 && t >= pageDuration(passes);
-
   // ---- 合成 ----
   // page: { base: RGBA, ink: RGBA（文字色を orbColor にしたもの）, w, h, cols, sents, sentOffset }
   // 列ごとに、文の切れ目で区切った帯を作り、帯の色を決める。文と文のあいだ・列の端までは、となりの文の色で埋める。
@@ -521,17 +491,6 @@ html.dark #results button:hover { background: #2c3a55; }
         }
       }
     });
-    // 玉が通ったところは、マスクを外して元の文字色で残す。
-    if (cfg.keepRead) {
-      if (pageDone(passes, t)) out.set(base);
-      else for (const a of revealed(page, passes, t, cfg)) {
-        for (let y = Math.max(0, Math.round(a.top)); y < Math.min(h, Math.round(a.bottom)); y++)
-          for (let x = Math.max(0, Math.round(a.left)); x < Math.min(w, Math.round(a.right)); x++) {
-            const k = (y * w + x) * 4;
-            out.set(base.subarray(k, k + 4), k);
-          }
-      }
-    }
     if (!orb) return out;
     // 玉（半透明の円）を重ね、円の中の見えている字をきらめきの色にし、中心に点を置く。
     const [fr, fg, fb] = rgb(cfg.orbFill), fa = (cfg.orbAlpha / 100) * orb.opacity;
@@ -586,7 +545,7 @@ html.dark #results button:hover { background: #2c3a55; }
     return out;
   }
 
-  globalThis.Orb = { PASTEL, DEFAULTS, revealed, pageDone, sentenceEnds, splitSentences, buildPasses, pageDuration, orbAt, bandsOf, splits, compose };
+  globalThis.Orb = { PASTEL, DEFAULTS, sentenceEnds, splitSentences, buildPasses, pageDuration, orbAt, bandsOf, splits, compose };
 })();
 // 縦書きの組版と、ページ分け、列・字・文の位置の測定。プレビューと書き出しが同じものを使う。
 (() => {
@@ -772,7 +731,7 @@ html.dark #results button:hover { background: #2c3a55; }
   const $ = (id) => document.getElementById(id);
   const SAMPLE = "羅生門\n芥川龍之介\n\n-------------------------------------------------------\n【テキスト中に現れる記号について】\n《》：ルビ\n｜：ルビの付く文字列の始まりを特定する記号\n［＃］：入力者注　主に外字の説明や、傍点の位置の指定\n-------------------------------------------------------\n\n　ある日の暮方の事である。一人の下人が、羅生門の下で雨やみを待っていた。\n\n　広い門の下には、この男のほかに誰もいない。ただ、所々丹塗の剥げた、大きな円柱に、蟋蟀が一匹とまっている。羅生門が、朱雀大路にある以上は、この男のほかにも、雨やみをする市女笠や揉烏帽子が、もう二三人はありそうなものである。それが、この男のほかには誰もいない。\n\n　何故かと云うと、この二三年、京都には、地震とか辻風とか火事とか饑饉とか云う災がつづいて起った。そこで洛中のさびれ方は一通りではない。旧記によると、仏像や仏具を打砕いて、その丹がついたり、金銀の箔がついたりした木を、路ばたにつみ重ねて、薪の料に売っていたと云う事である。洛中がその始末であるから、羅生門の修理などは、元より誰も捨てて顧る者がなかった。するとその荒れ果てたのをよい事にして、狐狸が棲む。盗人が棲む。とうとうしまいには、引取り手のない死人を、この門へ持って来て、棄てて行くと云う習慣さえ出来た。そこで、日の目が見えなくなると、誰でも気味を悪るがって、この門の近所へは足ぶみをしない事になってしまったのである。\n\n　その代りまた鴉がどこからか、たくさん集って来た。昼間見ると、その鴉が何羽となく輪を描いて、高い鴟尾のまわりを啼きながら、飛びまわっている。ことに門の上の空が、夕焼けであかくなる時には、それが胡麻をまいたようにはっきり見えた。鴉は、もちろん、門の上にある死人の肉を、啄みに来るのである。――もっとも今日は、刻限が遅いせいか、一羽も見えない。ただ、所々、崩れかかった、そうしてその崩れ目に長い草のはえた石段の上に、鴉の糞が、点々と白くこびりついているのが見える。下人は七段ある石段の一番上の段に、洗いざらした紺の襖の尻を据えて、右の頬に出来た、大きな面皰を気にしながら、ぼんやり、雨のふるのを眺めていた。\n\n　作者はさっき、「下人が雨やみを待っていた」と書いた。しかし、下人は雨がやんでも、格別どうしようと云う当てはない。ふだんなら、もちろん、主人の家へ帰る可き筈である。所がその主人からは、四五日前に暇を出された。前にも書いたように、当時京都の町は一通りならず衰微していた。今この下人が、永年、使われていた主人から、暇を出されたのも、実はこの衰微の小さな余波にほかならない。だから「下人が雨やみを待っていた」と云うよりも「雨にふりこめられた下人が、行き所がなくて、途方にくれていた」と云う方が、適当である。その上、今日の空模様も少なからず、この平安朝の下人の Sentimentalisme に影響した。申の刻下りからふり出した雨は、いまだに上がるけしきがない。そこで、下人は、何を措いても差当り明日の暮しをどうにかしようとして――云わばどうにもならない事を、どうにかしようとして、とりとめもない考えをたどりながら、さっきから朱雀大路にふる雨の音を、聞くともなく聞いていたのである。\n";
   const KEY = "aozora-orb-viewer";
-  const CHECKS = ["keepTitle", "ruby", "keepRead", "tcy", "orbAll", "pastel", "dot"];
+  const CHECKS = ["keepTitle", "ruby", "tcy", "orbAll", "pastel", "dot"];
   const NUMS = ["fontSize", "lineHeight", "margin", "ratio", "speed", "orbScale", "pause", "turnPause"];
   const STRS = ["font", "bg", "fg", "orbColor", "orbFill", "order", "hideSide", "maskColor", "theme"];
 
@@ -801,7 +760,7 @@ html.dark #results button:hover { background: #2c3a55; }
   }
   // 配色: ライトは今までの色。ダークは黒地に白の文字。色の欄が反対の配色の既定のままなら、その配色の既定に替える（自分で選んだ色は残す）。
   const LIGHT = { bg: "#ffffff", fg: "#111111", orbColor: "#ff5000", maskColor: "#202020", orbFill: "#0000ff" };
-  const DARK = { bg: "#000000", fg: "#ffffff", orbColor: "#ffffff", maskColor: "#3a3a3a", orbFill: "#3566cc" };
+  const DARK = { bg: "#000000", fg: "#ffffff", orbColor: "#ffffff", maskColor: "#3a3a3a", orbFill: "#000000" };
   const systemDark = matchMedia("(prefers-color-scheme: dark)");
   function applyTheme(force) {
     const dark = $("theme").value !== "light" && ($("theme").value !== "auto" || systemDark.matches);
@@ -818,7 +777,7 @@ html.dark #results button:hover { background: #2c3a55; }
     const D = Orb.DEFAULTS;
     cfg = { ...D, width: document.documentElement.clientWidth, height: document.documentElement.clientHeight,
       font: $("font").value, fontSize: num("fontSize", D.fontSize), lineHeight: num("lineHeight", D.lineHeight),
-      margin: num("margin", D.margin), bg: $("bg").value, fg: $("fg").value, orbColor: $("orbColor").value, orbFill: $("orbFill").value, keepRead: $("keepRead").checked,
+      margin: num("margin", D.margin), bg: $("bg").value, fg: $("fg").value, orbColor: $("orbColor").value, orbFill: $("orbFill").value,
       tcy: $("tcy").checked, keepTitle: $("keepTitle").checked, ruby: $("ruby").checked,
       orbAll: $("orbAll").checked, pastel: $("pastel").checked, dot: $("dot").checked, order: $("order").value, hideSide: $("hideSide").value,
       ratio: Math.max(50, Math.min(90, num("ratio", 50))), speed: num("speed", 190), orbScale: num("orbScale", 1.7),
@@ -905,13 +864,7 @@ html.dark #results button:hover { background: #2c3a55; }
       }
       g.restore();
     };
-    if (cfg.keepRead && Orb.pageDone(passes, time)) return;
-    const areas = Orb.revealed(info, passes, time, cfg);
-    const reveal = (g) => {
-      for (const a of areas) g.clearRect(a.left, a.top, a.right - a.left, a.bottom - a.top);
-    };
     cols.forEach((c, ci) => paint(mc, ci));
-    reveal(mc);
     if (!orb) return;
     punch(mc);
 
@@ -924,7 +877,6 @@ html.dark #results button:hover { background: #2c3a55; }
     inkclip.style.opacity = orb.opacity;
 
     cols.forEach((c, ci) => paint(tc, ci));
-    reveal(tc);
     punch(tc);
     if (cfg.dot) {
       tc.globalAlpha = orb.opacity;
