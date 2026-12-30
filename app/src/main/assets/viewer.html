@@ -396,8 +396,16 @@ html.dark #results button:hover { background: #2c3a55; }
     let t = 0;
     const reverse = cfg.order === "sentence";
     return passes.map((p, i) => {
-      const len = p.legs.reduce((s, l) => s + l.bottom - l.top, 0), dur = Math.max(0.3, len / speed);
-      const out = { ...p, t0: t, dur, D, dir: reverse ? -1 : 1 };
+      // 玉の端が文字に触れるところから始め、反対の端が文字を抜けるまで動く。
+      // 長い空白の前後も同じ。広げた区間が重なるときは、続けて動く。
+      const R = D / 2, legs = [];
+      for (const l of p.legs) {
+        const prev = legs[legs.length - 1], a = l.top - R, b = l.bottom + R;
+        if (prev && a <= prev.bottom) prev.bottom = Math.max(prev.bottom, b);
+        else legs.push({ top: a, bottom: b });
+      }
+      const len = legs.reduce((s, l) => s + l.bottom - l.top, 0), dur = Math.max(0.3, len / speed);
+      const out = { ...p, legs, t0: t, dur, D, dir: reverse ? -1 : 1 };
       t += dur + (cfg.pause + (i + 1 === passes.length ? cfg.turnPause : 0)) / 1000;
       return out;
     });
@@ -410,14 +418,12 @@ html.dark #results button:hover { background: #2c3a55; }
       if (t < p.t0 || t >= p.t0 + p.dur) continue;
       const len = p.legs.reduce((s, l) => s + l.bottom - l.top, 0);
       let d = ((t - p.t0) / p.dur) * len, y = p.legs[0].top;
-      for (const l of p.legs) { const w = l.bottom - l.top; if (d <= w) { y = l.top + d; break; } d -= w; y = l.bottom; }
+      for (const l of p.legs) { const w = l.bottom - l.top; if (d < w - 1e-7) { y = l.top + d; break; } d -= w; y = l.bottom; }
       if (p.dir < 0) {                                  // 下から上へ: 区間を下から数える
         let dd = ((t - p.t0) / p.dur) * len; y = p.legs[p.legs.length - 1].bottom;
-        for (let k = p.legs.length - 1; k >= 0; k--) { const l = p.legs[k], w = l.bottom - l.top; if (dd <= w) { y = l.bottom - dd; break; } dd -= w; y = l.top; }
+        for (let k = p.legs.length - 1; k >= 0; k--) { const l = p.legs[k], w = l.bottom - l.top; if (dd < w - 1e-7) { y = l.bottom - dd; break; } dd -= w; y = l.top; }
       }
-      const u = (t - p.t0) / p.dur;
-      const opacity = Math.min(1, u / 0.06, (1 - u) / 0.06);
-      return { ...p, y, opacity };
+      return { ...p, y };
     }
     return null;
   }
@@ -462,12 +468,19 @@ html.dark #results button:hover { background: #2c3a55; }
   }
   const sentIn = (bands, c, y) => { const b = bands[c] && (bands[c].find((b) => y < b.bottom) || bands[c][bands[c].length - 1]); return b ? b.i : -1; };
 
-  // いま読んでいる文。文単位で逆なら、そのパスの文。普通なら、見せている列（右の列から）で玉の高さにある文。
+  // いま読んでいる文。文単位で逆なら、そのパスの文。普通なら、見せている列で玉の下端が届いている文。
   function activeSent(page, orb) {
     if (!orb) return -1;
     if (orb.sent !== undefined) return orb.sent;
     const bands = page.sbands || (page.sbands = sentBands(page));
-    for (const s of orb.show) { const i = sentIn(bands, s.c, orb.y); if (i >= 0) return i; }
+    const lead = orb.y + orb.D / 2;
+    // 普通の順で押した文は、その文の始まりの列を読み終えるまで、なぞっている文にする。
+    const picked = page.picked;
+    if (picked && orb.t0 === picked.t0) {
+      const seg = page.sents[picked.i][0];
+      if (sentIn(bands, seg.c, lead) === picked.i) return picked.i;
+    }
+    for (const s of orb.show) { const i = sentIn(bands, s.c, lead); if (i >= 0) return i; }
     return -1;
   }
 
@@ -484,7 +497,7 @@ html.dark #results button:hover { background: #2c3a55; }
     return -1;
   }
 
-  // 文 i の最初のパスの始まりの時刻。普通なら、文の始まりの列の右半分を見せるパスで、文の上端に玉が来る時刻。
+  // 文 i の最初のパスの始まりの時刻。普通なら、文の始まりの列の右半分を見せるパスで、文の上端に玉の下端が来る時刻。
   function sentStart(page, passes, i, cfg) {
     if (cfg.order === "sentence" && page.sents && page.sents.length) {
       const p = passes.find((p) => p.sent === i);
@@ -492,9 +505,10 @@ html.dark #results button:hover { background: #2c3a55; }
     }
     const ss = page.sents && page.sents[i];
     if (!ss || !ss.length) return 0;
-    const { c, top } = ss[0];
+    const { c } = ss[0];
     const p = passes.find((p) => p.show.some((s) => s.c === c && s.side === "right")) || passes[0];
     if (!p) return 0;
+    const top = ss[0].top - p.D / 2;
     const len = p.legs.reduce((s, l) => s + l.bottom - l.top, 0);
     let d = 0;
     for (const l of p.legs) { if (top >= l.bottom) d += l.bottom - l.top; else { if (top > l.top) d += top - l.top; break; } }
@@ -559,7 +573,7 @@ html.dark #results button:hover { background: #2c3a55; }
     });
     if (!orb) return out;
     // 玉（半透明の円）を重ね、円の中の見えている字をきらめきの色にし、中心に点を置く。
-    const [fr, fg, fb] = rgb(cfg.orbFill), fa = (cfg.orbAlpha / 100) * orb.opacity;
+    const [fr, fg, fb] = rgb(cfg.orbFill), fa = cfg.orbAlpha / 100;
     const yA = Math.max(0, Math.floor(orb.y - R)), yB = Math.min(h, Math.ceil(orb.y + R));
     const xA = Math.max(0, Math.floor(orb.cx - R)), xB = Math.min(w, Math.ceil(orb.cx + R));
     const masked = (x, y) => {
@@ -591,7 +605,7 @@ html.dark #results button:hover { background: #2c3a55; }
       if (ink && !masked(x + 0.5, y + 0.5)) {
         const diff = Math.abs(ink[k] - base[k]) + Math.abs(ink[k + 1] - base[k + 1]) + Math.abs(ink[k + 2] - base[k + 2]);
         if (diff > 0) {
-          const a = Math.min(1, diff / 60) * orb.opacity * cov;
+          const a = Math.min(1, diff / 60) * cov;
           for (let q = 0; q < 3; q++) out[k + q] = out[k + q] * (1 - a) + ink[k + q] * a;
         }
       }
@@ -602,10 +616,8 @@ html.dark #results button:hover { background: #2c3a55; }
         for (let x = Math.max(0, Math.floor(orb.cx - dr - 1)); x < Math.min(w, Math.ceil(orb.cx + dr + 1)); x++) {
           const d = Math.hypot(x + 0.5 - orb.cx, y + 0.5 - orb.y), k = (y * w + x) * 4;
           const white = Math.max(0, Math.min(1, dr + 1 - d + 0.5)), red = Math.max(0, Math.min(1, dr - d + 0.5));
-          const o = orb.opacity;
-          for (let q = 0; q < 3; q++) out[k + q] = out[k + q] * (1 - white * o) + 255 * white * o;
-          const rc = [255, 0, 0];
-          for (let q = 0; q < 3; q++) out[k + q] = out[k + q] * (1 - red * o) + rc[q] * red * o;
+          for (let q = 0; q < 3; q++) out[k + q] = out[k + q] * (1 - white) + 255 * white;
+          for (let q = 0; q < 3; q++) out[k + q] = out[k + q] * (1 - red) + (q === 0 ? 255 * red : 0);
         }
     }
     return out;
@@ -947,21 +959,18 @@ html.dark #results button:hover { background: #2c3a55; }
     punch(mc);
 
     const [r, g, b] = [1, 3, 5].map((k) => parseInt(cfg.orbFill.slice(k, k + 2), 16));
-    oc.fillStyle = `rgba(${r},${g},${b},${(cfg.orbAlpha / 100) * orb.opacity})`;
+    oc.fillStyle = `rgba(${r},${g},${b},${cfg.orbAlpha / 100})`;
     circle(oc); oc.fill();
 
     inkclip.style.display = "";
     inkclip.style.clipPath = `circle(${orb.D / 2}px at ${orb.cx}px ${orb.y}px)`;
-    inkclip.style.opacity = orb.opacity;
     dimOthers(orb);
 
     cols.forEach((c, ci) => paint(tc, ci));
     punch(tc);
     if (cfg.dot) {
-      tc.globalAlpha = orb.opacity;
       tc.fillStyle = "#fff"; tc.beginPath(); tc.arc(orb.cx, orb.y, 3.5, 0, Math.PI * 2); tc.fill();
       tc.fillStyle = "#f00"; tc.beginPath(); tc.arc(orb.cx, orb.y, 2.5, 0, Math.PI * 2); tc.fill();
-      tc.globalAlpha = 1;
     }
   }
 
@@ -1022,6 +1031,8 @@ html.dark #results button:hover { background: #2c3a55; }
     if (i < 0) { setPlaying(!playing); return; }
     if (playing && i === Orb.activeSent(info, Orb.orbAt(passes, time))) { setPlaying(false); return; }
     time = Orb.sentStart(info, passes, i, cfg);
+    const start = Orb.orbAt(passes, time);
+    info.picked = start && start.sent === undefined ? { i, t0: start.t0 } : null;
     setPlaying(true);
     draw();
   });
