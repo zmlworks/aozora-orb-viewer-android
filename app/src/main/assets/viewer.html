@@ -34,6 +34,10 @@ body.drop::after { content: "ここに落として読み込む"; position: fixed
   input, select, textarea { font-size: 16px; }
   input[type=checkbox] { width: 20px; height: 20px; }
 }
+#q { flex: 1; min-width: 120px; }
+#results { list-style: none; margin: 4px 0 0; padding: 0; max-height: 40vh; overflow: auto; }
+#results button { display: block; width: 100%; text-align: left; padding: 4px 6px; border: 0; border-bottom: 1px solid #e0e0e0; background: none; font: inherit; cursor: pointer; }
+#results button:hover { background: #e8f0fe; }
 </style>
 </head><body>
 <div id="stage" class="stage"></div>
@@ -51,6 +55,11 @@ body.drop::after { content: "ここに落として読み込む"; position: fixed
     <label><input type="checkbox" id="showMask" checked> マスクを表示</label>
     <button id="close">閉じる</button>
   </div>
+  <fieldset><legend>青空文庫から探す</legend>
+    <div class="row"><input type="search" id="q" placeholder="題名か作者（かなでも）"><button id="find">探す</button><button id="refreshIndex" title="作品一覧を取り直す">一覧を更新</button></div>
+    <div id="searchStatus" class="note"></div>
+    <ul id="results"></ul>
+  </fieldset>
   <fieldset><legend>本文</legend>
     <div class="row"><label class="file">ファイル（.txt / .zip）<input type="file" id="file" accept=".txt,.zip"></label><span>画面に落としても読めます</span></div>
     <textarea id="text" rows="4" placeholder="ここに貼り付けても読めます"></textarea>
@@ -61,7 +70,7 @@ body.drop::after { content: "ここに落として読み込む"; position: fixed
   <fieldset><legend>表示</legend>
     <div class="row"><label>書体 <select id="font"><option value="serif">明朝</option><option value="sans">ゴシック</option></select></label>
       <label>文字の大きさ <input type="number" id="fontSize" min="12" max="120" value="32"></label></div>
-    <div class="row"><label>列の間隔 <input type="number" id="lineHeight" min="1" max="4" step="0.1" value="1.9"></label>
+    <div class="row"><label>列の間隔 <input type="number" id="lineHeight" min="1" max="4" step="0.1" value="1.6"></label>
       <label>余白 <input type="number" id="margin" min="0" max="300" value="48"></label></div>
     <div class="row"><label>背景 <input type="color" id="bg" value="#ffffff"></label><label>文字色 <input type="color" id="fg" value="#111111"></label>
       <label>玉の中の文字色 <input type="color" id="orbColor" value="#ff5000"></label></div>
@@ -72,7 +81,7 @@ body.drop::after { content: "ここに落として読み込む"; position: fixed
     <div class="row"><label>進み方 <select id="order"><option value="sentence">右から左・文単位で逆</option><option value="normal">右から左・普通に上から下</option></select></label></div>
     <div class="row"><label>最初に隠す側 <select id="hideSide"><option value="left">左半分を隠す</option><option value="right">右半分を隠す</option></select></label>
       <label>隠す割合 % <input type="number" id="ratio" min="50" max="90" value="50"></label></div>
-    <div class="row"><label>速さ px/秒 <input type="number" id="speed" min="20" max="2000" value="150"></label>
+    <div class="row"><label>速さ px/秒 <input type="number" id="speed" min="20" max="2000" value="170"></label>
       <label>玉の大きさ <input type="number" id="orbScale" min="0.5" max="3" step="0.1" value="1.7"></label></div>
     <div class="row"><label>次までの間 ms <input type="number" id="pause" min="0" max="5000" step="50" value="100"></label>
       <label>ページ送りの間 ms <input type="number" id="turnPause" min="0" max="10000" step="100" value="800"></label></div>
@@ -170,15 +179,87 @@ body.drop::after { content: "ここに落として読み込む"; position: fixed
 
   globalThis.Aozora = { decode, unzipText, splitMeta, toHtml, parse };
 })();
+// 青空文庫の作品一覧（index.tsv.gz）を読み、題名・作者（かなの読みも）で探す。
+(() => {
+  // 作品一覧と本文は、青空文庫の GitHub ミラー（CORS 可）から取る。公式サイト www.aozora.gr.jp は CORS を許可していない。
+  const INDEX_URL = "https://raw.githubusercontent.com/zmlworks/aozora-orb-viewer/main/index.tsv.gz";
+  const TEXT_BASE = "https://raw.githubusercontent.com/aozorahack/aozorabunko_text/master/cards/";
+  const CACHE = "aozora-orb-viewer-index";
+
+  function parseIndex(tsv) {
+    return tsv.split("\n").filter(Boolean).map((line) => {
+      const [title, reading, author, kana, path, kana_type] = line.split("\t");
+      return { title, reading, author, kana, path, kana_type };
+    });
+  }
+  const textUrl = (path) => {
+    const [person, file] = path.split("/");
+    return TEXT_BASE + person.padStart(6, "0") + "/files/" + file + "/" + file + ".txt";
+  };
+
+  // 比べるための形: 全角半角をそろえ、カタカナはひらがなにし、空白と記号を除く。
+  const norm = (s) => (s || "").normalize("NFKC").toLowerCase().replace(/[\u30a1-\u30f6]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60))
+    .replace(/[\s\u3000・=＝]/g, "");
+
+  // 空白で区切った語がすべて、題名か作者（読みを含む）のどこかにあれば一致。題名がそのままの語で始まるものを先に出す。
+  function search(list, query, limit = 50) {
+    const words = query.normalize("NFKC").split(/[\s\u3000]+/).map(norm).filter(Boolean);
+    if (!words.length) return [];
+    const hits = [];
+    for (const w of list) {
+      if (!w.key) w.key = [w.title, w.reading, w.author, w.kana].map(norm);
+      if (!words.every((q) => w.key.some((k) => k.includes(q)))) continue;
+      const rank = w.key[0] === words[0] ? 0 : w.key[0].startsWith(words[0]) ? 1 : 2;
+      hits.push([rank, w]);
+    }
+    return hits.sort((a, b) => a[0] - b[0]).slice(0, limit).map((h) => h[1]);
+  }
+
+  let memory = null;   // Cache API が使えないときの控え（この画面を開いているあいだだけ）
+  async function gunzip(buf) {
+    return new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream("gzip"))).text();
+  }
+  // 作品一覧を返す。一度取ったらブラウザに保存し、refresh のときだけ取り直す。
+  async function loadIndex(refresh) {
+    let cache = null;
+    try { cache = await caches.open(CACHE); } catch {}
+    if (!refresh) {
+      if (memory) return memory;
+      try { const hit = cache && await cache.match(INDEX_URL); if (hit) return (memory = parseIndex(await hit.text())); } catch {}
+    }
+    let buf;
+    try {
+      const res = await fetch(INDEX_URL, { cache: "no-cache" });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      buf = await res.arrayBuffer();
+    } catch {
+      throw new Error("作品一覧を取得できませんでした。インターネット接続を確かめてください。");
+    }
+    const tsv = await gunzip(buf);
+    memory = parseIndex(tsv);
+    try { if (cache) await cache.put(INDEX_URL, new Response(tsv)); } catch {}
+    return memory;
+  }
+  async function fetchText(path) {
+    let res;
+    try { res = await fetch(textUrl(path)); }
+    catch { throw new Error("本文を取得できませんでした。インターネット接続を確かめてください。"); }
+    if (!res.ok) throw new Error("本文を取得できませんでした（HTTP " + res.status + "）。");
+    // ミラーの本文は Shift_JIS。文字コードは既存の読み込みと同じように見分ける。
+    return Aozora.decode(await res.arrayBuffer()).text;
+  }
+
+  globalThis.AozoraSearch = { INDEX_URL, parseIndex, textUrl, norm, search, loadIndex, fetchText };
+})();
 // 縦書きの玉モード: 文の区切り、玉の通り道（時間の並び）、1 コマの合成。プレビューと書き出しが同じものを使う。
 // 座標は「列」で考える。列は右から左へ並び、1 列は上から下へ進む。PC 版 1.0.113 の横書きを 90 度回した形。
 (() => {
   const PASTEL = ["#bcdcf7", "#c6ecc6", "#fbeab0", "#f8cdd9", "#dccff6"];
   const DEFAULTS = {
-    width: 1280, height: 720, fontSize: 32, lineHeight: 1.9, margin: 48,
+    width: 1280, height: 720, fontSize: 32, lineHeight: 1.6, margin: 48,
     font: "serif", bg: "#ffffff", fg: "#111111", tcy: true, keepTitle: true,
     orbAll: true, pastel: true, dot: true, order: "sentence", hideSide: "left",
-    speed: 150, orbScale: 1.7, pause: 100, turnPause: 800, fps: 30, ratio: 50,
+    speed: 170, orbScale: 1.7, pause: 100, turnPause: 800, fps: 30, ratio: 50,
     orbFill: "#0000ff", orbAlpha: 80, orbColor: "#ff5000", maskColor: "#202020",
   };
   const rgb = (hex) => [1, 3, 5].map((k) => parseInt(hex.slice(k, k + 2), 16));
@@ -645,7 +726,7 @@ body.drop::after { content: "ここに落として読み込む"; position: fixed
       margin: num("margin", D.margin), bg: $("bg").value, fg: $("fg").value, orbColor: $("orbColor").value,
       tcy: $("tcy").checked, keepTitle: $("keepTitle").checked,
       orbAll: $("orbAll").checked, pastel: $("pastel").checked, dot: $("dot").checked, order: $("order").value, hideSide: $("hideSide").value,
-      ratio: Math.max(50, Math.min(90, num("ratio", 50))), speed: num("speed", 150), orbScale: num("orbScale", 1.7),
+      ratio: Math.max(50, Math.min(90, num("ratio", 50))), speed: num("speed", 170), orbScale: num("orbScale", 1.7),
       pause: num("pause", 0), turnPause: num("turnPause", 0), maskColor: $("maskColor").value };
     document.body.style.background = cfg.bg;
     document.documentElement.style.setProperty("--ink", cfg.orbColor);
@@ -815,6 +896,40 @@ body.drop::after { content: "ここに落として読み込む"; position: fixed
   $("menu").onclick = () => { panel.hidden = false; };
   $("close").onclick = () => { panel.hidden = true; };
 
+  // ---- 青空文庫から探す ----
+  let index = null;
+  async function find(refresh = false) {
+    const q = $("q").value.trim();
+    $("results").textContent = "";
+    if (!q && !refresh) return;
+    $("searchStatus").textContent = index && !refresh ? "" : "作品一覧を読み込んでいます…";
+    try {
+      if (!index || refresh) index = await AozoraSearch.loadIndex(refresh);
+    } catch (e) { $("searchStatus").textContent = e.message; return; }
+    if (!q) { $("searchStatus").textContent = "作品一覧を更新しました（" + index.length + " 作品）"; return; }
+    const hits = AozoraSearch.search(index, q);
+    $("searchStatus").textContent = hits.length ? hits.length + " 件" + (hits.length >= 50 ? "まで表示" : "") : "見つかりませんでした";
+    for (const w of hits) {
+      const li = document.createElement("li"), b = document.createElement("button");
+      b.type = "button";
+      b.textContent = w.title + "　" + w.author + (w.kana_type ? "（" + w.kana_type + "）" : "");
+      b.onclick = () => openAozora(w);
+      li.appendChild(b); $("results").appendChild(li);
+    }
+  }
+  async function openAozora(w) {
+    $("searchStatus").textContent = "「" + w.title + "」を読み込んでいます…";
+    try {
+      const t = await AozoraSearch.fetchText(w.path);
+      openText(t, w.title + "　" + w.author + "（青空文庫）");
+      $("searchStatus").textContent = "";
+      panel.hidden = true;
+    } catch (e) { $("searchStatus").textContent = e.message; }
+  }
+  $("find").onclick = () => find();
+  $("refreshIndex").onclick = () => find(true);
+  $("q").onkeydown = (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); find(); } };
+
   // ---- 読み込み ----
   async function inflateRaw(data) {
     const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
@@ -850,7 +965,7 @@ body.drop::after { content: "ここに落として読み込む"; position: fixed
   });
 
   for (const el of document.querySelectorAll("#panel input, #panel select")) {
-    if (["file", "text", "page", "showMask"].includes(el.id)) continue;
+    if (["file", "text", "page", "showMask", "q"].includes(el.id)) continue;
     el.addEventListener("change", () => { saveSettings(); rebuild(); });
   }
   let resizeTimer = 0;

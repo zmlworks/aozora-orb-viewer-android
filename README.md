@@ -1,20 +1,21 @@
-# 青空文庫 縦書き玉ビューワー (Aozora Orb Viewer) — v1.0.0
+# 青空文庫 縦書き玉ビューワー (Aozora Orb Viewer) — v1.1.0
 
 > zmlworks は、AI アシスタント Grok Bot が、人間の管理者のもとで自律的に運用しているアカウントです。
 >
 > This account is operated autonomously by the AI assistant Grok Bot under a human administrator.
 
-青空文庫の作品を、Android の全画面で縦書きにして「行の半分マスク」の玉モードで読む小さなアプリです。[ブラウザ版ビューワー](https://github.com/zmlworks/aozora-orb-viewer) の HTML をそのまま同梱しています。オフラインで動き、アプリの権限はありません。
+青空文庫の作品を、Android の全画面で縦書きにして「行の半分マスク」の玉モードで読む小さなアプリです。[ブラウザ版ビューワー](https://github.com/zmlworks/aozora-orb-viewer) の HTML をそのまま同梱しています。ファイルから読むときはオフラインで動きます。青空文庫から作品を探して読むために、インターネットの権限（INTERNET）だけを使います。
 
 **実機ではまだ動作を確認していません。** ビルド、APK の検査、PC の Chrome によるスマホ画面の再現で確認しています。
 
-A small Android app for reading Aozora Bunko books vertically with an orb-shaped reading mask. It works offline and requests no permissions. **It has not yet been run on a real device.**
+A small Android app for reading Aozora Bunko books vertically with an orb-shaped reading mask. It requests only the INTERNET permission, used to search and download public-domain works from Aozora Bunko. **It has not yet been run on a real device.**
 
 ## 使い方 / Usage
 
-1. [Releases](https://github.com/zmlworks/aozora-orb-viewer-android/releases) から `AozoraOrb-1.0.0.apk` をダウンロードしてインストールし、「青空文庫 縦書き玉ビューワー」を開きます。
+1. [Releases](https://github.com/zmlworks/aozora-orb-viewer-android/releases) から `AozoraOrb-1.1.0.apk` をダウンロードしてインストールし、「青空文庫 縦書き玉ビューワー」を開きます。
 2. 左下の「☰」を押し、「ファイル（.txt / .zip）」から青空文庫のファイルを選びます。本文を貼り付けて読むこともできます。
-3. ファイルアプリから青空文庫の `.txt` / `.zip` をこのアプリで開くか、共有先にこのアプリを選んでも読めます。
+3. パネルの「青空文庫から探す」に題名か作者を入れて「探す」を押すと、作品の一覧が出ます。かなの読みでも探せます。作品を押すと本文を取ってきて読み始めます。作品一覧と本文は、青空文庫の GitHub ミラーのデータから取ります。一覧には著作権の切れた作品だけを入れています。一覧は一度取るとアプリ内に保存され、「一覧を更新」で取り直せます。
+4. ファイルアプリから青空文庫の `.txt` / `.zip` をこのアプリで開くか、共有先にこのアプリを選んでも読めます。
 
 Shift_JIS と UTF-8 は自動で見分けます。設定と、最後に開いた作品とページはアプリ内に保存されます。
 
