@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark">
 <title>青空文庫 縦書き玉モードビューワー</title>
 <style>
 html, body { margin: 0; height: 100%; overflow: hidden; background: #fff; }
@@ -38,6 +38,16 @@ body.drop::after { content: "ここに落として読み込む"; position: fixed
 #results { list-style: none; margin: 4px 0 0; padding: 0; max-height: 40vh; overflow: auto; }
 #results button { display: block; width: 100%; text-align: left; padding: 4px 6px; border: 0; border-bottom: 1px solid #e0e0e0; background: none; font: inherit; cursor: pointer; }
 #results button:hover { background: #e8f0fe; }
+html.dark, html.dark body { background: #000; }
+html.dark body { color: #e6e6e6; color-scheme: dark; }
+html.dark #menu { background: #2a2a2a; color: #eee; border: 1px solid #555; }
+html.dark #panel, html.dark .bar { background: #1a1a1a; color: #e6e6e6; border-color: #555; }
+html.dark fieldset { border-color: #444; }
+html.dark .note { color: #bbb; }
+html.dark button, html.dark input, html.dark select, html.dark textarea { background: #2a2a2a; color: #eee; border: 1px solid #555; }
+html.dark input[type=checkbox], html.dark input[type=color] { background: none; }
+html.dark #results button { border-bottom-color: #333; background: none; color: #eee; }
+html.dark #results button:hover { background: #2c3a55; }
 </style>
 </head><body>
 <div id="stage" class="stage"></div>
@@ -64,7 +74,7 @@ body.drop::after { content: "ここに落として読み込む"; position: fixed
     <div class="row"><label class="file">ファイル（.txt / .zip）<input type="file" id="file" accept=".txt,.zip"></label><span>画面に落としても読めます</span></div>
     <textarea id="text" rows="4" placeholder="ここに貼り付けても読めます"></textarea>
     <div class="row"><button id="loadText">貼り付けた本文を読む</button><button id="sample">サンプル（羅生門 冒頭）</button></div>
-    <div class="row"><label><input type="checkbox" id="keepTitle" checked> 題と作者を最初に出す</label><label><input type="checkbox" id="tcy" checked> 2 桁の数字を縦中横</label></div>
+    <div class="row"><label><input type="checkbox" id="keepTitle" checked> 題と作者を最初に出す</label><label><input type="checkbox" id="ruby"> ルビを表示</label><label><input type="checkbox" id="tcy" checked> 2 桁の数字を縦中横</label></div>
     <div id="info" class="note"></div>
   </fieldset>
   <fieldset><legend>表示</legend>
@@ -72,16 +82,17 @@ body.drop::after { content: "ここに落として読み込む"; position: fixed
       <label>文字の大きさ <input type="number" id="fontSize" min="12" max="120" value="32"></label></div>
     <div class="row"><label>列の間隔 <input type="number" id="lineHeight" min="1" max="4" step="0.1" value="1.6"></label>
       <label>余白 <input type="number" id="margin" min="0" max="300" value="48"></label></div>
+    <div class="row"><label>配色 <select id="theme"><option value="auto">自動（端末に合わせる）</option><option value="light">ライト</option><option value="dark">ダーク</option></select></label></div>
     <div class="row"><label>背景 <input type="color" id="bg" value="#ffffff"></label><label>文字色 <input type="color" id="fg" value="#111111"></label>
       <label>玉の中の文字色 <input type="color" id="orbColor" value="#ff5000"></label></div>
   </fieldset>
   <fieldset><legend>玉モード</legend>
     <div class="row"><label><input type="checkbox" id="orbAll" checked> 全行を隠して、玉のところだけ見せる</label></div>
     <div class="row"><label><input type="checkbox" id="pastel" checked> 1 文ごとに 5 色のパステル</label><label><input type="checkbox" id="dot" checked> 中心に点を出す</label></div>
-    <div class="row"><label>進み方 <select id="order"><option value="sentence">右から左・文単位で逆</option><option value="normal">右から左・普通に上から下</option></select></label></div>
-    <div class="row"><label>最初に隠す側 <select id="hideSide"><option value="left">左半分を隠す</option><option value="right">右半分を隠す</option></select></label>
+    <div class="row"><label>進み方 <select id="order"><option value="sentence">右から左・文単位で逆</option><option value="normal" selected>右から左・普通に上から下</option></select></label></div>
+    <div class="row"><label>最初に隠す側 <select id="hideSide"><option value="left">左半分を隠す</option><option value="right" selected>右半分を隠す</option></select></label>
       <label>隠す割合 % <input type="number" id="ratio" min="50" max="90" value="50"></label></div>
-    <div class="row"><label>速さ px/秒 <input type="number" id="speed" min="20" max="2000" value="170"></label>
+    <div class="row"><label>速さ px/秒 <input type="number" id="speed" min="20" max="2000" value="190"></label>
       <label>玉の大きさ <input type="number" id="orbScale" min="0.5" max="3" step="0.1" value="1.7"></label></div>
     <div class="row"><label>次までの間 ms <input type="number" id="pause" min="0" max="5000" step="50" value="100"></label>
       <label>ページ送りの間 ms <input type="number" id="turnPause" min="0" max="10000" step="100" value="800"></label></div>
@@ -156,7 +167,8 @@ body.drop::after { content: "ここに落として読み込む"; position: fixed
     s = s.replace(/※［＃[^］]*］/g, "");
     s = esc(s);
     // ルビ: ｜親文字《ルビ》 と 漢字《ルビ》
-    const ruby = (base, rt) => `<ruby>${base}<rt>${rt}</rt></ruby>`;
+    // ルビを表示しないときは、親文字だけを置く。
+    const ruby = opt.ruby !== false ? (base, rt) => `<ruby>${base}<rt>${rt}</rt></ruby>` : (base) => base;
     s = s.replace(/｜([^｜《\n]+?)《([^《》\n]+)》/g, (_, b, r) => ruby(b, r));
     s = s.replace(/([\u3005\u3006\u3007\u303B\u3400-\u9FFF\uF900-\uFAFF\uD840-\uD87F][\uDC00-\uDFFF]?|[\u3005-\u303B])+《([^《》\n]+)》/gu, (m, _, r) => {
       const base = m.slice(0, m.indexOf("《"));
@@ -255,11 +267,12 @@ body.drop::after { content: "ここに落として読み込む"; position: fixed
 // 座標は「列」で考える。列は右から左へ並び、1 列は上から下へ進む。PC 版 1.0.113 の横書きを 90 度回した形。
 (() => {
   const PASTEL = ["#bcdcf7", "#c6ecc6", "#fbeab0", "#f8cdd9", "#dccff6"];
+  const PASTEL_DARK = ["#2b4766", "#2c5236", "#5c5126", "#5e3444", "#463a66"];
   const DEFAULTS = {
     width: 1280, height: 720, fontSize: 32, lineHeight: 1.6, margin: 48,
     font: "serif", bg: "#ffffff", fg: "#111111", tcy: true, keepTitle: true,
-    orbAll: true, pastel: true, dot: true, order: "sentence", hideSide: "left",
-    speed: 170, orbScale: 1.7, pause: 100, turnPause: 800, fps: 30, ratio: 50,
+    orbAll: true, pastel: true, dot: true, order: "normal", hideSide: "right",
+    speed: 190, orbScale: 1.7, pause: 100, turnPause: 800, fps: 30, ratio: 50,
     orbFill: "#0000ff", orbAlpha: 80, orbColor: "#ff5000", maskColor: "#202020",
   };
   const rgb = (hex) => [1, 3, 5].map((k) => parseInt(hex.slice(k, k + 2), 16));
@@ -393,7 +406,7 @@ body.drop::after { content: "ここに落として読み込む"; position: fixed
   function bandsOf(page, cfg) {
     const cols = page.cols, bands = cols.map(() => []);
     (page.sents || []).forEach((ss, i) => {
-      const color = cfg.pastel && cfg.orbAll ? PASTEL[(i + (page.sentOffset || 0)) % 5] : cfg.maskColor;
+      const color = cfg.pastel && cfg.orbAll ? (cfg.dark ? PASTEL_DARK : PASTEL)[(i + (page.sentOffset || 0)) % 5] : cfg.maskColor;
       for (const s of ss) if (bands[s.c]) bands[s.c].push({ top: s.top, bottom: s.bottom, color });
     });
     return bands.map((bs, c) => {
@@ -416,7 +429,7 @@ body.drop::after { content: "ここに落として読み込む"; position: fixed
     return { leftEnd: c.baseLeft + w * frac, rightStart: c.baseRight - w * frac };
   }
   // 隠す側の指定 hideSide: 最初の列で隠す側。PC 版と同じく、列をまたぐたびに見える半分が入れ替わるので、
-  // ここでは「最初に隠す側」を選ぶ。既定 left。
+  // ここでは「最初に隠す側」を選ぶ。既定 right（右半分を隠す＝左半分から）。
   function compose(page, passes, t, cfg, out) {
     const { w, h, base, ink, cols } = page;
     out.set(base);
@@ -703,9 +716,9 @@ body.drop::after { content: "ここに落として読み込む"; position: fixed
   const $ = (id) => document.getElementById(id);
   const SAMPLE = "羅生門\n芥川龍之介\n\n-------------------------------------------------------\n【テキスト中に現れる記号について】\n《》：ルビ\n｜：ルビの付く文字列の始まりを特定する記号\n［＃］：入力者注　主に外字の説明や、傍点の位置の指定\n-------------------------------------------------------\n\n　ある日の暮方の事である。一人の下人が、羅生門の下で雨やみを待っていた。\n\n　広い門の下には、この男のほかに誰もいない。ただ、所々丹塗の剥げた、大きな円柱に、蟋蟀が一匹とまっている。羅生門が、朱雀大路にある以上は、この男のほかにも、雨やみをする市女笠や揉烏帽子が、もう二三人はありそうなものである。それが、この男のほかには誰もいない。\n\n　何故かと云うと、この二三年、京都には、地震とか辻風とか火事とか饑饉とか云う災がつづいて起った。そこで洛中のさびれ方は一通りではない。旧記によると、仏像や仏具を打砕いて、その丹がついたり、金銀の箔がついたりした木を、路ばたにつみ重ねて、薪の料に売っていたと云う事である。洛中がその始末であるから、羅生門の修理などは、元より誰も捨てて顧る者がなかった。するとその荒れ果てたのをよい事にして、狐狸が棲む。盗人が棲む。とうとうしまいには、引取り手のない死人を、この門へ持って来て、棄てて行くと云う習慣さえ出来た。そこで、日の目が見えなくなると、誰でも気味を悪るがって、この門の近所へは足ぶみをしない事になってしまったのである。\n\n　その代りまた鴉がどこからか、たくさん集って来た。昼間見ると、その鴉が何羽となく輪を描いて、高い鴟尾のまわりを啼きながら、飛びまわっている。ことに門の上の空が、夕焼けであかくなる時には、それが胡麻をまいたようにはっきり見えた。鴉は、もちろん、門の上にある死人の肉を、啄みに来るのである。――もっとも今日は、刻限が遅いせいか、一羽も見えない。ただ、所々、崩れかかった、そうしてその崩れ目に長い草のはえた石段の上に、鴉の糞が、点々と白くこびりついているのが見える。下人は七段ある石段の一番上の段に、洗いざらした紺の襖の尻を据えて、右の頬に出来た、大きな面皰を気にしながら、ぼんやり、雨のふるのを眺めていた。\n\n　作者はさっき、「下人が雨やみを待っていた」と書いた。しかし、下人は雨がやんでも、格別どうしようと云う当てはない。ふだんなら、もちろん、主人の家へ帰る可き筈である。所がその主人からは、四五日前に暇を出された。前にも書いたように、当時京都の町は一通りならず衰微していた。今この下人が、永年、使われていた主人から、暇を出されたのも、実はこの衰微の小さな余波にほかならない。だから「下人が雨やみを待っていた」と云うよりも「雨にふりこめられた下人が、行き所がなくて、途方にくれていた」と云う方が、適当である。その上、今日の空模様も少なからず、この平安朝の下人の Sentimentalisme に影響した。申の刻下りからふり出した雨は、いまだに上がるけしきがない。そこで、下人は、何を措いても差当り明日の暮しをどうにかしようとして――云わばどうにもならない事を、どうにかしようとして、とりとめもない考えをたどりながら、さっきから朱雀大路にふる雨の音を、聞くともなく聞いていたのである。\n";
   const KEY = "aozora-orb-viewer";
-  const CHECKS = ["keepTitle", "tcy", "orbAll", "pastel", "dot"];
+  const CHECKS = ["keepTitle", "ruby", "tcy", "orbAll", "pastel", "dot"];
   const NUMS = ["fontSize", "lineHeight", "margin", "ratio", "speed", "orbScale", "pause", "turnPause"];
-  const STRS = ["font", "bg", "fg", "orbColor", "order", "hideSide", "maskColor"];
+  const STRS = ["font", "bg", "fg", "orbColor", "order", "hideSide", "maskColor", "theme"];
 
   const store = {
     get(k) { try { return JSON.parse(localStorage.getItem(KEY + "." + k)); } catch { return null; } },
@@ -730,16 +743,32 @@ body.drop::after { content: "ここに落として読み込む"; position: fixed
     for (const id of [...NUMS, ...STRS]) s[id] = $(id).value;
     store.set("settings", s);
   }
+  // 配色: ライトは今までの色。ダークは黒地に白の文字。色の欄が反対の配色の既定のままなら、その配色の既定に替える（自分で選んだ色は残す）。
+  const LIGHT = { bg: "#ffffff", fg: "#111111", orbColor: "#ff5000", maskColor: "#202020" };
+  const DARK = { bg: "#000000", fg: "#ffffff", orbColor: "#ffb000", maskColor: "#3a3a3a", orbFill: "#4d7cff" };
+  const systemDark = matchMedia("(prefers-color-scheme: dark)");
+  function applyTheme(force) {
+    const dark = $("theme").value === "dark" || ($("theme").value !== "light" && systemDark.matches);
+    const [to, from] = dark ? [DARK, LIGHT] : [LIGHT, DARK];
+    for (const k of Object.keys(LIGHT)) if (force || [from[k], to[k]].includes($(k).value.toLowerCase())) $(k).value = to[k];
+    document.documentElement.classList.toggle("dark", dark);
+    return dark;
+  }
+  systemDark.addEventListener("change", () => { if ($("theme").value === "auto") { applyTheme(false); rebuild(); } });
+  $("theme").addEventListener("change", () => applyTheme(true));
+
   const num = (id, d) => ($(id).value === "" ? d : Number($(id).value));
   function readCfg() {
     const D = Orb.DEFAULTS;
     cfg = { ...D, width: document.documentElement.clientWidth, height: document.documentElement.clientHeight,
       font: $("font").value, fontSize: num("fontSize", D.fontSize), lineHeight: num("lineHeight", D.lineHeight),
       margin: num("margin", D.margin), bg: $("bg").value, fg: $("fg").value, orbColor: $("orbColor").value,
-      tcy: $("tcy").checked, keepTitle: $("keepTitle").checked,
+      tcy: $("tcy").checked, keepTitle: $("keepTitle").checked, ruby: $("ruby").checked,
       orbAll: $("orbAll").checked, pastel: $("pastel").checked, dot: $("dot").checked, order: $("order").value, hideSide: $("hideSide").value,
-      ratio: Math.max(50, Math.min(90, num("ratio", 50))), speed: num("speed", 170), orbScale: num("orbScale", 1.7),
+      ratio: Math.max(50, Math.min(90, num("ratio", 50))), speed: num("speed", 190), orbScale: num("orbScale", 1.7),
       pause: num("pause", 0), turnPause: num("turnPause", 0), maskColor: $("maskColor").value };
+    cfg.dark = document.documentElement.classList.contains("dark");
+    if (cfg.dark) cfg.orbFill = DARK.orbFill;
     document.body.style.background = cfg.bg;
     document.documentElement.style.setProperty("--ink", cfg.orbColor);
   }
@@ -987,6 +1016,7 @@ body.drop::after { content: "ここに落として読み込む"; position: fixed
   });
 
   loadSettings();
+  applyTheme(false);
   const work = store.get("work");
   if (work && typeof work.text === "string") { text = work.text; name = work.name || "前回の本文"; pageIndex = work.page || 0; }
   $("info").textContent = name;
