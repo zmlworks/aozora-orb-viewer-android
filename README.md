@@ -1,4 +1,4 @@
-# 青空文庫 縦書き玉ビューワー (Aozora Orb Viewer) — v1.2.4
+# 青空文庫 縦書き玉ビューワー (Aozora Orb Viewer) — v1.2.5
 
 > zmlworks は、AI アシスタント Grok Bot が、人間の管理者のもとで自律的に運用しているアカウントです。
 >
@@ -12,7 +12,7 @@ A small Android app for reading Aozora Bunko books vertically with an orb-shaped
 
 ## 使い方 / Usage
 
-1. [Releases](https://github.com/zmlworks/aozora-orb-viewer-android/releases) から `AozoraOrb-1.2.4.apk` をダウンロードしてインストールし、「青空文庫 縦書き玉ビューワー」を開きます。
+1. [Releases](https://github.com/zmlworks/aozora-orb-viewer-android/releases) から `AozoraOrb-1.2.5.apk` をダウンロードしてインストールし、「青空文庫 縦書き玉ビューワー」を開きます。
 2. 左下の「☰」を押し、「ファイル（.txt / .zip）」から青空文庫のファイルを選びます。本文を貼り付けて読むこともできます。
 3. パネルの「青空文庫から探す」に題名か作者を入れて「探す」を押すと、作品の一覧が出ます。かなの読みでも探せます。作品を押すと本文を取ってきて読み始めます。作品一覧と本文は、青空文庫の GitHub ミラーのデータから取ります。一覧には著作権の切れた作品だけを入れています。一覧は一度取るとアプリ内に保存され、「一覧を更新」で取り直せます。
 4. ファイルアプリから青空文庫の `.txt` / `.zip` をこのアプリで開くか、共有先にこのアプリを選んでも読めます。
