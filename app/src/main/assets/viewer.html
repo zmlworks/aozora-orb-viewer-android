@@ -369,6 +369,12 @@ html.dark #results button:hover { background: #2c3a55; }
     const frac = cfg.ratio / 100, passes = [];
     const half = (c, side) => ({ c, side });
     const add = (p, sent) => {
+      // 文の端の半列も、となりの列があれば2列の間に置く。縦の範囲は読んでいる文のまま。
+      if (sent !== undefined && (p.a < 0 || p.b < 0)) {
+        const a = p.a < 0 ? p.b : p.a - 1, b = a + 1, A = cols[a], B = cols[b], seg = p.sa || p.sb;
+        if (A && B && B.baseRight <= A.baseLeft + (A.baseRight - A.baseLeft) / 2)
+          p = { a, b, sa: seg, sb: seg };
+      }
       const A = p.a >= 0 ? cols[p.a] : null, B = p.b >= 0 ? cols[p.b] : null;
       let cx, show, e0, e1;
       if (p.a < 0) {                                   // 列 b の左半分
