@@ -13,6 +13,7 @@ body { font-family: system-ui, "Noto Sans CJK JP", "Yu Gothic", Meiryo, sans-ser
 .stage .tcy { text-combine-upright: all; }
 canvas, #inkclip { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; }
 #stage { touch-action: pan-y; }
+#blurDefs { position: absolute; width: 0; height: 0; overflow: hidden; pointer-events: none; }
 #inkstage, #inkhalo { background: transparent !important; color: var(--ink, #ff5000) !important; }
 #greyclip { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
 #greystage, #greyhalo { background: transparent !important; color: var(--dim, #666666) !important; }
@@ -63,6 +64,7 @@ html.dark #results button:hover { background: #2c3a55; }
 <canvas id="orbc"></canvas>
 <div id="inkclip"><div id="inkhalo" class="stage halo" aria-hidden="true" style="display:none"></div><div id="inkstage" class="stage"></div><div id="greyclip"><div id="greyhalo" class="stage halo" aria-hidden="true" style="display:none"></div><div id="greystage" class="stage"></div></div></div>
 <canvas id="top"></canvas>
+<div id="blurDefs" aria-hidden="true"></div>
 
 <button id="menu" title="設定と操作">☰</button>
 <div id="panel" hidden>
@@ -100,6 +102,8 @@ html.dark #results button:hover { background: #2c3a55; }
     <div class="row"><label>速さ px/秒 <input type="number" id="speed" min="20" max="2000" value="190"></label>
       <label>玉の大きさ <input type="number" id="orbScale" min="0.5" max="3" step="0.1" value="1.7"></label></div>
     <div class="row"><label>blur px <input type="number" id="orbBlur" min="0" max="5" step="0.5" value="1.5"></label><label><input type="checkbox" id="orbBlurTwice"> 二回かける</label><span class="note">0 ではっきり表示</span></div>
+    <div class="row"><label>blur の種類 <select id="orbBlurType"><option value="gaussian" selected>ガウス（現行）</option><option value="disc">円盤（近眼）</option></select></label><label><input type="checkbox" id="orbChroma"> 色収差</label></div>
+    <div class="row"><label>乱視の向き <select id="orbAstig" disabled><option value="" selected>なし</option><option value="0">0°（横）</option><option value="45">45°</option><option value="90">90°（縦）</option><option value="135">135°</option></select></label><span class="note">乱視は円盤（近眼）で使えます</span></div>
     <div class="row"><label>次までの間 ms <input type="number" id="pause" min="0" max="5000" step="50" value="100"></label>
       <label>ページ送りの間 ms <input type="number" id="turnPause" min="0" max="10000" step="100" value="800"></label></div>
     <div class="row"><label><input type="checkbox" id="preTurnUnmask"> ページ送りの前にマスクを外す</label>
@@ -810,9 +814,9 @@ html.dark #results button:hover { background: #2c3a55; }
   const $ = (id) => document.getElementById(id);
   const SAMPLE = "羅生門\n芥川龍之介\n\n-------------------------------------------------------\n【テキスト中に現れる記号について】\n《》：ルビ\n｜：ルビの付く文字列の始まりを特定する記号\n［＃］：入力者注　主に外字の説明や、傍点の位置の指定\n-------------------------------------------------------\n\n　ある日の暮方の事である。一人の下人が、羅生門の下で雨やみを待っていた。\n\n　広い門の下には、この男のほかに誰もいない。ただ、所々丹塗の剥げた、大きな円柱に、蟋蟀が一匹とまっている。羅生門が、朱雀大路にある以上は、この男のほかにも、雨やみをする市女笠や揉烏帽子が、もう二三人はありそうなものである。それが、この男のほかには誰もいない。\n\n　何故かと云うと、この二三年、京都には、地震とか辻風とか火事とか饑饉とか云う災がつづいて起った。そこで洛中のさびれ方は一通りではない。旧記によると、仏像や仏具を打砕いて、その丹がついたり、金銀の箔がついたりした木を、路ばたにつみ重ねて、薪の料に売っていたと云う事である。洛中がその始末であるから、羅生門の修理などは、元より誰も捨てて顧る者がなかった。するとその荒れ果てたのをよい事にして、狐狸が棲む。盗人が棲む。とうとうしまいには、引取り手のない死人を、この門へ持って来て、棄てて行くと云う習慣さえ出来た。そこで、日の目が見えなくなると、誰でも気味を悪るがって、この門の近所へは足ぶみをしない事になってしまったのである。\n\n　その代りまた鴉がどこからか、たくさん集って来た。昼間見ると、その鴉が何羽となく輪を描いて、高い鴟尾のまわりを啼きながら、飛びまわっている。ことに門の上の空が、夕焼けであかくなる時には、それが胡麻をまいたようにはっきり見えた。鴉は、もちろん、門の上にある死人の肉を、啄みに来るのである。――もっとも今日は、刻限が遅いせいか、一羽も見えない。ただ、所々、崩れかかった、そうしてその崩れ目に長い草のはえた石段の上に、鴉の糞が、点々と白くこびりついているのが見える。下人は七段ある石段の一番上の段に、洗いざらした紺の襖の尻を据えて、右の頬に出来た、大きな面皰を気にしながら、ぼんやり、雨のふるのを眺めていた。\n\n　作者はさっき、「下人が雨やみを待っていた」と書いた。しかし、下人は雨がやんでも、格別どうしようと云う当てはない。ふだんなら、もちろん、主人の家へ帰る可き筈である。所がその主人からは、四五日前に暇を出された。前にも書いたように、当時京都の町は一通りならず衰微していた。今この下人が、永年、使われていた主人から、暇を出されたのも、実はこの衰微の小さな余波にほかならない。だから「下人が雨やみを待っていた」と云うよりも「雨にふりこめられた下人が、行き所がなくて、途方にくれていた」と云う方が、適当である。その上、今日の空模様も少なからず、この平安朝の下人の Sentimentalisme に影響した。申の刻下りからふり出した雨は、いまだに上がるけしきがない。そこで、下人は、何を措いても差当り明日の暮しをどうにかしようとして――云わばどうにもならない事を、どうにかしようとして、とりとめもない考えをたどりながら、さっきから朱雀大路にふる雨の音を、聞くともなく聞いていたのである。\n";
   const KEY = "aozora-orb-viewer";
-  const CHECKS = ["keepTitle", "ruby", "tcy", "orbAll", "pastel", "dot", "preTurnUnmask", "orbBlurTwice"];
+  const CHECKS = ["keepTitle", "ruby", "tcy", "orbAll", "pastel", "dot", "preTurnUnmask", "orbBlurTwice", "orbChroma"];
   const NUMS = ["fontSize", "lineHeight", "margin", "ratio", "speed", "orbScale", "orbBlur", "pause", "turnPause", "unmaskSec"];
-  const STRS = ["font", "bg", "fg", "orbColor", "orbFill", "order", "hideSide", "maskColor", "theme"];
+  const STRS = ["font", "bg", "fg", "orbColor", "orbFill", "order", "hideSide", "maskColor", "theme", "orbBlurType", "orbAstig"];
 
   const store = {
     get(k) { try { return JSON.parse(localStorage.getItem(KEY + "." + k)); } catch { return null; } },
@@ -851,6 +855,58 @@ html.dark #results button:hover { background: #2c3a55; }
   systemDark.addEventListener("change", () => { if ($("theme").value === "auto") { applyTheme(false); rebuild(); } });
   $("theme").addEventListener("change", () => applyTheme(true));
 
+  // 円盤（近眼）: 文字の写しを円の中にずらして同じ割合で重ねる。乱視では楕円にする。
+  // 色収差: ぼかした文字の後ろに、赤と青の薄い縁を左右にずらして重ねる。
+  function blurFilter(id, n, disc, chroma, axis) {
+    const f = (v) => Number(v.toFixed(3));
+    const ops = [];
+    const put = (tag, attrs) => {
+      const r = id + ops.length;
+      ops.push("<" + tag + " " + attrs + ' result="' + r + '"/>');
+      return r;
+    };
+    let out;
+    if (disc) {
+      const t = Number(axis || 0) * Math.PI / 180;
+      let nodes = [];
+      for (let i = 0; i < 12; i++) {
+        const outer = i < 8;
+        const a = outer ? (i + .5) * Math.PI / 4 : (i - 8) * Math.PI / 2;
+        let x = Math.cos(a) * (outer ? 1 : .5), y = Math.sin(a) * (outer ? 1 : .5);
+        if (axis !== "") {
+          const u = x * 1.6, v = y * .4;
+          x = u * Math.cos(t) - v * Math.sin(t);
+          y = u * Math.sin(t) + v * Math.cos(t);
+        }
+        nodes.push({ r: put("feOffset", 'in="SourceGraphic" dx="' + f(x * n * 2) + '" dy="' + f(y * n * 2) + '"'), w: 1 });
+      }
+      while (nodes.length > 1) {
+        const next = [];
+        for (let i = 0; i < nodes.length; i += 2) {
+          if (i + 1 === nodes.length) { next.push(nodes[i]); continue; }
+          const a = nodes[i], b = nodes[i + 1], w = a.w + b.w;
+          next.push({ r: put("feComposite", 'in="' + a.r + '" in2="' + b.r + '" operator="arithmetic" k2="' + f(a.w / w) + '" k3="' + f(b.w / w) + '"'), w });
+        }
+        nodes = next;
+      }
+      out = nodes[0].r;
+    } else {
+      out = put("feGaussianBlur", 'in="SourceGraphic" stdDeviation="' + f(n) + '"');
+    }
+    if (chroma) {
+      const edges = [];
+      for (const [color, side] of [["#ff3030", -1], ["#3060ff", 1]]) {
+        const src = side > 0 ? put("feGaussianBlur", 'in="' + out + '" stdDeviation="' + f(n * .8) + '"') : out;
+        const moved = put("feOffset", 'in="' + src + '" dx="' + f(side * n * .8) + '" dy="' + f(side * n * .25) + '"');
+        const flood = put("feFlood", 'flood-color="' + color + '" flood-opacity=".45"');
+        edges.push(put("feComposite", 'in="' + flood + '" in2="' + moved + '" operator="in"'));
+      }
+      ops.push("<feMerge>" + [...edges, out].map((r) => '<feMergeNode in="' + r + '"/>').join("") + "</feMerge>");
+    }
+    return '<filter id="' + id + '" filterUnits="userSpaceOnUse" x="-120" y="-120" width="' + (cfg.width + 240) + '" height="' + (cfg.height + 240) + '" color-interpolation-filters="sRGB">' + ops.join("") + "</filter>";
+  }
+  let blurDefsMarkup = "";
+
   const num = (id, d) => ($(id).value === "" ? d : Number($(id).value));
   function readCfg() {
     const D = Orb.DEFAULTS;
@@ -867,13 +923,29 @@ html.dark #results button:hover { background: #2c3a55; }
     cfg.preTurnUnmask = $("preTurnUnmask").checked;
     cfg.unmaskSec = Math.max(0.5, Math.min(30, num("unmaskSec", 2)));
     const twice = cfg.orbBlurTwice && cfg.orbBlur > 0;
-    const blur = cfg.orbBlur > 0 ? "blur(" + cfg.orbBlur * (twice ? 1.5 : 1) + "px)" : "";
+    const disc = $("orbBlurType").value === "disc", chroma = $("orbChroma").checked;
+    const axis = disc && ["0", "45", "90", "135"].includes($("orbAstig").value) ? $("orbAstig").value : "";
+    $("orbAstig").disabled = !disc;
+    let defs = "";
+    const filter = (id, n) => {
+      if (cfg.orbBlur <= 0) return "";
+      if (!disc && !chroma) return "blur(" + n + "px)";
+      defs += blurFilter(id, n, disc, chroma, axis);
+      return "url(#" + id + ")";
+    };
+    const blur = filter("blurBase", cfg.orbBlur * (twice ? 1.5 : 1));
+    const haloBlur = twice ? filter("blurHalo", cfg.orbBlur * 3) : "";
+    const markup = defs ? '<svg width="0" height="0"><defs>' + defs + "</defs></svg>" : "";
+    if (markup !== blurDefsMarkup) {
+      $("blurDefs").innerHTML = markup;
+      blurDefsMarkup = markup;
+    }
     inkStage.style.filter = greyStage.style.filter = blur;
     inkStage.style.opacity = greyStage.style.opacity = twice ? "0.45" : "";
     // 二回かける: 暗くぼかした文字と、さらに広くぼかした文字を重ねる。
     for (const id of ["inkhalo", "greyhalo"]) {
       $(id).style.display = twice ? "" : "none";
-      $(id).style.filter = twice ? "blur(" + cfg.orbBlur * 3 + "px)" : "";
+      $(id).style.filter = haloBlur;
     }
     document.documentElement.style.setProperty("--dim", cfg.dark ? "#666666" : "#999999");
     document.body.style.background = cfg.bg;
