@@ -16,7 +16,7 @@ canvas, #inkclip { position: absolute; left: 0; top: 0; width: 100%; height: 100
 #inkstage, #inkhalo { background: transparent !important; color: var(--ink, #ff5000) !important; }
 #greyclip { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
 #greystage, #greyhalo { background: transparent !important; color: var(--dim, #666666) !important; }
-#inkclip .halo { overflow: hidden; }
+#inkclip .halo { overflow: hidden; opacity: .7; }
 #menu { position: fixed; left: 6px; bottom: 6px; z-index: 5; opacity: .55; font-size: 18px; padding: 2px 9px; }
 #menu:hover { opacity: 1; }
 #panel { position: fixed; left: 6px; bottom: 6px; z-index: 6; box-sizing: border-box; width: min(438px, calc(100vw - 12px)); max-height: calc(100vh - 12px); overflow: hidden; flex-direction: column;
@@ -867,10 +867,10 @@ html.dark #results button:hover { background: #2c3a55; }
     cfg.preTurnUnmask = $("preTurnUnmask").checked;
     cfg.unmaskSec = Math.max(0.5, Math.min(30, num("unmaskSec", 2)));
     const twice = cfg.orbBlurTwice && cfg.orbBlur > 0;
-    const blur = cfg.orbBlur > 0 && !twice ? "blur(" + cfg.orbBlur + "px)" : "";
+    const blur = cfg.orbBlur > 0 ? "blur(" + cfg.orbBlur * (twice ? 1.5 : 1) + "px)" : "";
     inkStage.style.filter = greyStage.style.filter = blur;
-    inkStage.style.opacity = greyStage.style.opacity = twice ? "0.25" : "";
-    // 二回かける: 薄い輪郭の文字に、広くぼかした文字を重ねる。
+    inkStage.style.opacity = greyStage.style.opacity = twice ? "0.45" : "";
+    // 二回かける: 暗くぼかした文字と、さらに広くぼかした文字を重ねる。
     for (const id of ["inkhalo", "greyhalo"]) {
       $(id).style.display = twice ? "" : "none";
       $(id).style.filter = twice ? "blur(" + cfg.orbBlur * 3 + "px)" : "";
