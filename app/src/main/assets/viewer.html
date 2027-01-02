@@ -13,7 +13,7 @@ body { font-family: system-ui, "Noto Sans CJK JP", "Yu Gothic", Meiryo, sans-ser
 .stage .tcy { text-combine-upright: all; }
 canvas, #inkclip { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; }
 #stage { touch-action: pan-y; }
-#blurDefs { position: absolute; width: 0; height: 0; overflow: hidden; pointer-events: none; }
+#blurDefs, #otherDefs { position: absolute; width: 0; height: 0; overflow: hidden; pointer-events: none; }
 #inkstage, #inkhalo { background: transparent !important; color: var(--ink, #ff5000) !important; }
 #greyclip { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
 #greystage, #greyhalo { background: transparent !important; color: var(--dim, #666666) !important; }
@@ -65,6 +65,7 @@ html.dark #results button:hover { background: #2c3a55; }
 <div id="inkclip"><div id="inkhalo" class="stage halo" aria-hidden="true" style="display:none"></div><div id="inkstage" class="stage"></div><div id="greyclip"><div id="greyhalo" class="stage halo" aria-hidden="true" style="display:none"></div><div id="greystage" class="stage"></div></div></div>
 <canvas id="top"></canvas>
 <div id="blurDefs" aria-hidden="true"></div>
+<div id="otherDefs" aria-hidden="true"></div>
 
 <button id="menu" title="設定と操作">☰</button>
 <div id="panel" hidden>
@@ -91,7 +92,7 @@ html.dark #results button:hover { background: #2c3a55; }
     <div class="row"><label>背景 <input type="color" id="bg" value="#000000"></label><label>文字色 <input type="color" id="fg" value="#ffffff"></label></div>
     <div class="row"><label>玉の色 <input type="color" id="orbFill" value="#000000"></label>
       <label>玉の中の文字色 <input type="color" id="orbColor" value="#ffffff"></label></div>
-    <div class="row"><label>ほかの文の濃さ % <input type="number" id="otherLevel" min="0" max="100" step="5" value="40"></label><span class="note">0% で玉の地の色、100% で読んでいる文と同じ色</span></div>
+    <div class="row"><label>ほかの文の濃さ % <input type="number" id="otherLevel" min="0" max="100" step="5" value="40"></label><span class="note">0% で非表示、100% が最も濃い表示</span></div>
   </fieldset>
   <fieldset><legend>玉モード</legend>
     <div class="row"><label><input type="checkbox" id="showMask" checked> マスクを表示</label></div>
@@ -949,14 +950,15 @@ html.dark #results button:hover { background: #2c3a55; }
       $(id).style.display = twice ? "" : "none";
       $(id).style.filter = haloBlur;
     }
-    // ほかの文: 玉の中の地の色と、玉の中の文字色のあいだ。
+    // ほかの文: ダークは黒から白、ライトは白から黒へ。
     cfg.otherLevel = Math.max(0, Math.min(100, num("otherLevel", 40)));
-    const rgb = (c) => [1, 3, 5].map((k) => parseInt(c.slice(k, k + 2), 16));
-    const bg = rgb(cfg.bg), fill = rgb(cfg.orbFill), ink = rgb(cfg.orbColor), alpha = cfg.orbAlpha / 100;
-    document.documentElement.style.setProperty("--dim", "#" + bg.map((b, k) => {
-      const base = b * (1 - alpha) + fill[k] * alpha;
-      return Math.round(base + (ink[k] - base) * cfg.otherLevel / 100).toString(16).padStart(2, "0");
-    }).join(""));
+    const level = cfg.dark ? cfg.otherLevel / 100 : 1 - cfg.otherLevel / 100;
+    document.documentElement.style.setProperty("--dim", "#" + Math.round(255 * level).toString(16).padStart(2, "0").repeat(3));
+    greyStage.style.visibility = $("greyhalo").style.visibility = cfg.otherLevel > 0 ? "" : "hidden";
+    // 玉の下から透ける本文が、ほかの文の範囲に残らないようにする。
+    const alpha = cfg.orbAlpha / 100;
+    const cover = [1, 3, 5].map((k) => Math.round(parseInt(cfg.bg.slice(k, k + 2), 16) * (1 - alpha) + parseInt(cfg.orbFill.slice(k, k + 2), 16) * alpha));
+    greyclip.style.background = "rgb(" + cover.join(",") + ")";
     document.body.style.background = cfg.bg;
     document.documentElement.style.setProperty("--ink", cfg.orbColor);
   }
@@ -1082,13 +1084,22 @@ html.dark #results button:hover { background: #2c3a55; }
     }
   }
 
-  // なぞっている文だけ玉の中の文字色にし、玉の中に見えるほかの文は、灰色の本文を重ねて灰色にする。
+  // なぞっている文だけ玉の中の文字色にし、ほかの文は灰色の本文だけを表示する。
+  let activeMaskMarkup = "";
   function dimOthers(orb) {
     const active = Orb.activeSent(info, orb), rects = [];
     if (active >= 0) (info.sbands || (info.sbands = Orb.sentBands(info))).forEach((bs, c) => {
       for (const b of bs) if (b.i !== active) rects.push([info.cols[c], b]);
     });
     greyclip.style.display = rects.length ? "" : "none";
+    // 玉の中の文字色の層から、ほかの文の範囲を切り抜く。
+    const holes = rects.map(([c, b]) => "M" + (c.left - 1) + " " + b.top + "h" + (c.right - c.left + 2) + "v" + (b.bottom - b.top) + "h-" + (c.right - c.left + 2) + "Z").join("");
+    const markup = rects.length ? '<svg width="0" height="0"><mask id="activeMask" maskUnits="userSpaceOnUse" x="0" y="0" width="' + cfg.width + '" height="' + cfg.height + '" style="mask-type:luminance"><rect width="' + cfg.width + '" height="' + cfg.height + '" fill="white"/><path d="' + holes + '" fill="black"/></mask></svg>' : "";
+    if (markup !== activeMaskMarkup) {
+      $("otherDefs").innerHTML = markup;
+      activeMaskMarkup = markup;
+    }
+    for (const el of [inkStage, $("inkhalo")]) el.style.maskImage = el.style.webkitMaskImage = rects.length ? "url(#activeMask)" : "";
     if (!rects.length) return;
     const layers = rects.map(() => "linear-gradient(#000 0 0)").join(",");
     greyclip.style.maskImage = greyclip.style.webkitMaskImage = layers;
